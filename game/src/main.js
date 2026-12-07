@@ -1,10 +1,10 @@
 // Veilbound entry point: boot the canvas, run the loop, own the state
 // machine (title → playing → paused → complete / game over), and stage the
-// three screenshot presets the maker shoots with ?shot=start|play|end.
+// four screenshot presets the maker shoots with ?shot=start|play|end|dock.
 
 import { CONFIG } from './config.js';
 import { seedFromUrl, shotFromUrl } from './random.js';
-import { allCharted, buildSystem, chartedCount, planetPosition, stationPosition, updateSystem } from './world.js';
+import { allCharted, buildSystem, chartedCount, cometPosition, planetPosition, stationPosition, updateSystem } from './world.js';
 import { autopilotStep, createShip, damageShip, dockAtStation, moveShip, resetShip, thrust, turnToward } from './ship.js';
 import { clickConsumed, createInput, endFrame, keyDown, keyPressed } from './input.js';
 import { createAudio, playAlarm, playDiscovery, playDock, playScanTick, playThrustBlip, toggleMute } from './audio.js';
@@ -92,6 +92,16 @@ function nearestScannable() {
     if (d < bestDist) {
       bestDist = d;
       best = a;
+    }
+  }
+  // The comet scans like an anomaly: once, for a data and credit bonus.
+  const comet = state.system.comet;
+  if (!comet.scanned) {
+    const cpos = cometPosition(comet, state.system.time);
+    const d = Math.hypot(cpos.x - ship.x, cpos.y - ship.y);
+    if (d < bestDist) {
+      bestDist = d;
+      best = comet;
     }
   }
   return best;
@@ -221,6 +231,24 @@ function update(dt) {
   state.log.clock = state.elapsed;
   updateSystem(state.system, dt);
 
+  // The 'play' screenshot preset is a staged still: re-pose the ship beside
+  // Nimbus every frame with its engine lit, so the capture delay can never
+  // drift it behind the scan ring or off the planet. (updateScanning already
+  // holds the scan ring at 55% for this shot.)
+  if (state.shot === 'play') {
+    const nimbus = state.system.planets.find((p) => p.name === 'Nimbus');
+    const pos = planetPosition(nimbus, state.system.time);
+    ship.x = pos.x - 100;
+    ship.y = pos.y + 55;
+    ship.vx = 0;
+    ship.vy = 0;
+    ship.angle = Math.atan2(pos.y - ship.y, pos.x - ship.x);
+    ship.thrusting = true;
+    for (const f of state.floaters) f.life -= dt;
+    state.floaters = state.floaters.filter((f) => f.life > 0);
+    return;
+  }
+
   const click = clickConsumed(input);
   if (click && state.cam) {
     // Clicks land in world space: set an autopilot course for that point.
@@ -330,13 +358,17 @@ function applyShotPreset() {
     const nimbus = system.planets.find((p) => p.name === 'Nimbus');
     nimbus.scanProgress = 0.55;
     nimbus.scanning = true;
+    // Parked just outside the scan ring, nose on the planet, engine lit:
+    // the update loop re-poses the ship beside Nimbus every frame, so the
+    // capture delay can never drift it behind the ring or off the planet.
     const pos = planetPosition(nimbus, 0);
-    ship.x = pos.x - 150;
-    ship.y = pos.y + 80;
-    ship.vx = 90;
-    ship.vy = -40;
+    ship.x = pos.x - 100;
+    ship.y = pos.y + 55;
+    ship.vx = 0;
+    ship.vy = 0;
     ship.angle = Math.atan2(pos.y - ship.y, pos.x - ship.x);
-    ship.autopilot = { x: pos.x, y: pos.y };
+    ship.autopilot = null;
+    ship.thrusting = true;
     ship.fuel = 62;
     ship.hull = 88;
     ship.data = 168;
@@ -350,6 +382,39 @@ function applyShotPreset() {
     addLog(state.log, 'Charted Kargath — Desert World. +30 DATA', 'discovery');
     addLog(state.log, 'Asteroid strike! Hull -11', 'danger');
     addFloater(ship.x + 40, ship.y - 40, '+45 DATA', '#4ade80');
+    return;
+  }
+  if (shot === 'dock') {
+    // A quiet moment just after docking: two worlds charted, the data sold,
+    // tanks and hull mid-range, the ship parked beside the station.
+    state.phase = 'playing';
+    state.elapsed = 341;
+    state.log.clock = 341;
+    const ship = state.ship;
+    const system = state.system;
+    const order = ['Theros', 'Cinder'];
+    for (const p of system.planets) {
+      if (order.includes(p.name)) p.scanned = true;
+    }
+    const spos = stationPosition(system.station, 0);
+    // Parked down-right of the ring, clear of the station's caption line.
+    ship.x = spos.x + 95;
+    ship.y = spos.y + 75;
+    ship.vx = 0;
+    ship.vy = 0;
+    ship.angle = Math.atan2(spos.y - ship.y, spos.x - ship.x);
+    ship.autopilot = null;
+    ship.thrusting = false;
+    ship.fuel = 58;
+    ship.hull = 82;
+    ship.data = 0;
+    ship.credits = 176;
+    state.scanTarget = null;
+    addLog(state.log, 'Expedition launched from Waystation Kestrel. Chart all 8 worlds.', 'info');
+    addLog(state.log, 'Charted Theros — Ocean World. +40 DATA', 'discovery');
+    addLog(state.log, 'Charted Cinder — Volcanic World. +35 DATA', 'discovery');
+    addLog(state.log, 'Supply cache recovered. +30 FUEL', 'discovery');
+    addLog(state.log, 'Docked at Kestrel: sold 75 DATA for 150 CR, repaired 18 hull for 14 CR.', 'dock');
     return;
   }
   // shot === 'end'

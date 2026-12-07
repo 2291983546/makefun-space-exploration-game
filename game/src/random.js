@@ -45,5 +45,5 @@ export function seedFromUrl() {
 export function shotFromUrl() {
   const params = new URLSearchParams(window.location.search);
   const shot = params.get('shot');
-  return shot === 'start' || shot === 'play' || shot === 'end' ? shot : null;
+  return shot === 'start' || shot === 'play' || shot === 'end' || shot === 'dock' ? shot : null;
 }

@@ -55,6 +55,21 @@ export const ANOMALIES = [
   { name: 'Crystal Field',  x: -420,  y: 1290,  kind: 'crystal',  data: 50, credits: 70,  blurb: 'Crystals hum in harmony with the ship’s own reactor.' },
 ];
 
+// The comet: one bright wanderer on a fixed seeded path across the system.
+// It drifts slowly from one edge to the other and loops; scanning it once
+// pays a small bonus of data and credits, like the fixed anomalies.
+export const COMET = {
+  name: 'Comet Halcyon',
+  type: 'Comet',
+  data: 25,
+  credits: 50,
+  blurb: 'A bright comet, its tail full of ancient ice and dust.',
+  headRadius: 10,
+  // Seconds for one full crossing of the system, edge to edge.
+  crossingSeconds: 300,
+  tailLength: 150,
+};
+
 export const SHIP_START = { x: 0, y: 560, angle: -Math.PI / 2 };
 
 export const PALETTE = {
